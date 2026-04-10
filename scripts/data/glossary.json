@@ -33,5 +33,26 @@
     "source": "correction",
     "frequency": 1,
     "last_used": 1775835983.04157
+  },
+  "x": {
+    "term": "x",
+    "correct": "x",
+    "source": "context_preserved",
+    "frequency": 1,
+    "last_used": 1775842140.210348
+  },
+  "push": {
+    "term": "push",
+    "correct": "push",
+    "source": "llm_hallucination_pattern",
+    "frequency": 0,
+    "last_used": 1775842157.562
+  },
+  "jianx": {
+    "term": "jianx",
+    "correct": "jianx",
+    "source": "context_preserved",
+    "frequency": 1,
+    "last_used": 1775842157.562
   }
 }

@@ -28,8 +28,10 @@ except ImportError:
 DEFAULT_CORRECTION_PROMPT = """语音转写校正：直接输出校正后的文字。
 
 规则：
-- 同音错字修正（如"派森"→"Python"）
-- 专业术语还原（如"open claw"→"OpenClaw"）
+- 同音错字修正（如"派森"→"Python"，"昆虫"→"昆仑"）
+- 专业术语还原（如"open claw"→"OpenClaw"，"Fasper"→"Fast"）
+- 重要-中文技术语境保留：中文的"建"（create/build）在没有明确英文语境时保持中文，
+  不要改成 push/pull/create 等英文。典型场景："建仓库/创建仓库/去建"中的"建"就是中文，不需要改成英文
 - 不解释，只输出校正结果
 
 输入：{transcript}

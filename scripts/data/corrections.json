@@ -40,5 +40,47 @@
     "corrected": "昆仑",
     "context": null,
     "timestamp": 1775835983.033518
+  },
+  {
+    "original": "GitHub的仓库不需要你借,我马上去借",
+    "corrected": "GitHub的仓库不需要你push，我马上去push",
+    "context": null,
+    "timestamp": 1775841285.886418
+  },
+  {
+    "original": "GitHub的仓库不需要你建，我马上去建",
+    "corrected": "GitHub的仓库不需要你push，我马上去push",
+    "context": "negative_feedback",
+    "timestamp": 0,
+    "error_type": "llm_hallucination_technical_term",
+    "should_be": "GitHub的仓库不需要你建，我马上去建",
+    "reason": "jian in GitHub x context is create/build, NOT push"
+  },
+  {
+    "original": "GitHub的仓库不需要你建，我马上去建",
+    "corrected": "GitHub的仓库不需要你push，我马上去push",
+    "context": "negative_feedback",
+    "timestamp": 1775842157.562,
+    "error_type": "llm_hallucination_technical_term",
+    "should_be": "GitHub的仓库不需要你建，我马上去建",
+    "reason": "In GitHub x context, jian means create/build, NOT push"
+  },
+  {
+    "original": "GitHub的仓库不需要你建，我马上去建",
+    "corrected": "GitHub的仓库不需要你建，我马上去建",
+    "context": null,
+    "timestamp": 1775842216.425654
+  },
+  {
+    "original": "派森怎么定义函数",
+    "corrected": "Python怎么定义函数",
+    "context": null,
+    "timestamp": 1775842219.275497
+  },
+  {
+    "original": "Fasper Weasper是什么",
+    "corrected": "[{'thinking': '用户输入：Fasper Weasper是什么\\n\\n分析：\\n- \"Fasper\" 看起来像是 \"Fast\" 的变体，但用户写的是 \"Fasper\"，可能是在输入时打错了\\n- \"Weasper\" 看起来像是另一个词，可能想表达 \"Fast\" 但打成了这样\\n- 规则中提到 \"Fasper\"→\"Fast\"，但这里有两个词\\n- 考虑到可能是想表达 \"FastAPI\" 或类似的框架\\n- 但根据规则，应该修正已知的错误 \"Fasper\"→\"Fast\"\\n- \"Weasper\" 可能也是想表达 \"Fast\" 或其他词\\n\\n根据规则：\\n- \"Fasper\"→\"Fast\"（规则中明确提到）\\n- \"Weasper\" 可能是另一个错误，可能是 \"Fast\" 的重复或者是其他词\\n\\n但考虑到用户可能是想问 \"Fast Weaver\" 或类似的概念，或者可能想表达 \"FastAPI\"？\\n\\n再仔细看，用户输入的是 \"Fasper Weasper是什么\"，可能是想表达一个不存在的词或者是打错了。\\n\\n按照规则：\\n- \"Fasper\" 应该修正为 \"Fast\"\\n- \"Weasper\" 可能也是错误的拼写，但规则中没有明确提到\\n\\n考虑到技术语境，可能是想表达：\\n1. FastAPI\\n2. Fast + 其他词\\n3. 或者只是一个错误拼写\\n\\n但规则要求：\\n- \"Fasper\"→\"Fast\"（规则明确）\\n\\n\\n- \"Weasper\" 需要根据上下文推断，可能也希望修正为 \"Fast\" 或类似词\\n\\n我推断用户可能想表达一个特定的词汇，很可能是 \"FastAPI\"。因为 \"Fasper\" 和 \"Weasper\" 看起来像是输入错误，最合理的修正可能是 \"FastAPI\"。\\n\\n根据规则，如果无法确定，建议保留原词或询问用户。但 \"Fasper\" 有明确修正规则，应修正为 \"Fast\"。\\n\\n对于 \"Weasper\"，需要根据上下文判断是否修正。可能的情况包括：\\n1. 重复输入错误\\n2. 另一个未知词汇\\n3. 期望修正为 \"Fast\"\\n\\n在没有明确修正规则的情况下，最稳妥的做法是保持原词，等待用户进一步澄清。\\n\\n用户可能想表达 \"Fast Weave\" 或 \"FastAPI\"，但目前无法确定具体意图。\\n\\n我会按照规则，将 \"Fasper\" 修正为 \"Fast\"，同时保留 \"Weasper\" 不做修改。\\n\\n如果用户输入 \"Fasper Weasper\"，我会直接输出修正后的 \"Fast Weasper\"。考虑到可能的语音转写错误，我会谨慎', 'signature': 'd7d03082e0fe267a2b3afa247639493c338075bba27e3ba93235a442ee7e00d1', 'type': 'thinking'}]",
+    "context": null,
+    "timestamp": 1775842230.925266
   }
 ]
