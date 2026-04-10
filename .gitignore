@@ -4,13 +4,14 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# 环境变量
+# 环境变量（不要提交！）
 .env
 .env.*
 
 # 测试
 test_*.wav
 *.wav
+test_feishu.wav
 
 # 模型缓存
 models/
@@ -31,3 +32,7 @@ build/
 # Virtual environment
 venv/
 env/
+
+# 临时文件
+transcript.txt
+correction_result.txt

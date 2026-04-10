@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Voice Agent - 音频录制模块
-支持多种录音后端：sounddevice / pyaudio / speech_recognition
+支持多种录音后端：sounddevice / pyaudio
 """
 
 import io
@@ -20,19 +20,20 @@ class AudioRecorder:
     支持多种后端，按优先级尝试：
     1. sounddevice (推荐，跨平台)
     2. pyaudio
-    3. speech_recognition (仅作为备用)
     """
     
     def __init__(
         self,
         sample_rate: int = None,
         channels: int = None,
-        chunk_size: int = None
+        chunk_size: int = None,
+        device_index: int = None
     ):
         config = get_config()
         self.sample_rate = sample_rate or config.SAMPLE_RATE
         self.channels = channels or config.CHANNELS
         self.chunk_size = chunk_size or config.CHUNK_SIZE
+        self.device_index = device_index  # None 表示使用默认设备
         
         self._stream = None
         self._backend = None
@@ -76,12 +77,39 @@ class AudioRecorder:
             "  pip install pyaudio"
         )
     
+    def _get_default_device_index(self) -> Optional[int]:
+        """获取默认输入设备索引"""
+        import sounddevice as sd
+        
+        # 尝试默认设备
+        try:
+            default_dev = sd.query_devices(kind='input')
+            if default_dev:
+                return None  # None 表示使用默认设备
+        except:
+            pass
+        
+        # 如果默认设备不可用，查找第一个可用的输入设备
+        for i, dev in enumerate(sd.query_devices()):
+            if dev['max_input_channels'] > 0:
+                print(f"[警告] 默认输入设备不可用，使用设备 {i}: {dev['name']}")
+                return i
+        
+        return None
+    
+    @property
+    def backend(self) -> str:
+        """获取当前使用的后端"""
+        if self._backend is None:
+            self._init_backend()
+        return self._backend
+    
     def record(self, duration: Optional[float] = None) -> Tuple[np.ndarray, int]:
         """
         录制音频
         
         Args:
-            duration: 录音时长（秒），None 表示手动停止
+            duration: 录音时长（秒），None 表示手动停止（按 Enter）
         
         Returns:
             Tuple[音频数据, 采样率]
@@ -95,17 +123,26 @@ class AudioRecorder:
     
     def _record_sounddevice(self, duration: Optional[float]) -> Tuple[np.ndarray, int]:
         """使用 sounddevice 录制"""
-        print(f"[录音] 开始录音（最常 {duration or '手动停止'}秒）...")
+        import sounddevice as sd
+        
+        # 获取设备索引
+        device = self.device_index
+        if device is None:
+            device = self._get_default_device_index()
+        
+        print(f"[录音] 开始录音（最常 {duration or '手动按 Enter'}秒）...")
         
         audio_data = []
+        recording = True
         
-        def callback(indata, frames, time, status):
+        def callback(indata, frames, time_info, status):
             if status:
                 print(f"[警告] {status}")
             audio_data.append(indata.copy())
         
         try:
-            with self._sd.InputStream(
+            with sd.InputStream(
+                device=device,
                 samplerate=self.sample_rate,
                 channels=self.channels,
                 dtype='float32',
@@ -113,9 +150,8 @@ class AudioRecorder:
                 callback=callback
             ):
                 if duration:
-                    time.sleep(duration)
+                    sd.sleep(int(duration * 1000))
                 else:
-                    # 等待手动停止
                     input("按 Enter 停止录音...\n")
         except KeyboardInterrupt:
             pass
@@ -130,13 +166,16 @@ class AudioRecorder:
         if self.channels > 1:
             audio = audio.mean(axis=1)
         
-        print(f"[录音] 录音完成，时长: {len(audio) / self.sample_rate:.1f}秒")
+        duration_sec = len(audio) / self.sample_rate
+        print(f"[录音] 录音完成，时长: {duration_sec:.1f}秒")
         
         return audio, self.sample_rate
     
     def _record_pyaudio(self, duration: Optional[float]) -> Tuple[np.ndarray, int]:
         """使用 pyaudio 录制"""
-        print(f"[录音] 开始录音（最常 {duration or '手动停止'}秒）...")
+        import pyaudio
+        
+        print(f"[录音] 开始录音（最常 {duration or '手动按 Enter'}秒）...")
         
         audio_data = []
         
@@ -171,7 +210,7 @@ class AudioRecorder:
         
         audio = np.concatenate(audio_data)
         
-        print(f"[录音] 录音完成，时长: {len(audio) / self.sample_rate:.1f}秒")
+        print(f"[录音] 录音完成，时长: {len(audio)/self.sample_rate:.1f}秒")
         
         return audio, self.sample_rate
     
@@ -189,6 +228,7 @@ class AudioRecorder:
         audio, sr = self.record(duration)
         
         if len(audio) == 0:
+            print("[录音] 没有录到音频")
             return False
         
         # 转换为 int16
@@ -212,9 +252,13 @@ class AudioRecorder:
 
 def test_recorder():
     """测试录音功能"""
-    print("测试音频录制...")
+    print("=" * 50)
+    print("测试音频录制")
+    print("=" * 50)
     
     recorder = AudioRecorder()
+    
+    print(f"后端: {recorder.backend}")
     
     try:
         audio, sr = recorder.record(duration=3)
@@ -222,7 +266,6 @@ def test_recorder():
         
         # 保存测试文件
         test_file = "test_recording.wav"
-        import wave
         with wave.open(test_file, 'wb') as wf:
             wf.setnchannels(recorder.channels)
             wf.setsampwidth(2)

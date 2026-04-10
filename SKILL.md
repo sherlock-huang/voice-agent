@@ -2,7 +2,7 @@
 name: voice-input
 description: |
   语音输入技能 - 将语音转换为文字输入给 OpenClaw
-  使用流程: 语音 → STT转写 → LLM校正 → 命令执行
+  流程: 语音 → 录音 → STT转写 → LLM校正 → 执行
   激活场景: 用户通过语音与 OpenClaw 交互时使用
 ---
 
@@ -10,142 +10,130 @@ description: |
 
 让 OpenClaw 支持语音输入，实现"语音 → 转写 → 校正 → 执行"的完整交互流程。
 
-## 系统架构
+## 架构设计
 
 ```
-┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│   用户语音   │ ──▶ │  录音模块    │ ──▶ │  Whisper    │ ──▶ │   LLM       │
-│  (按住说话)  │     │  (pyaudio)  │     │   STT转写    │     │   语义校正   │
-└─────────────┘     └─────────────┘     └─────────────┘     └─────────────┘
-                                                                    │
-                                                                    ▼
-                                                            ┌─────────────┐
-                                                            │  OpenClaw   │
-                                                            │   执行命令   │
-                                                            └─────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                        用户电脑 (本地)                           │
+│                                                                 │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │  Voice Agent                                           │   │
+│  │                                                         │   │
+│  │  按住快捷键 ──▶ 录音 ──▶ 转写 ──▶ 校正 ──▶ 发送文字   │   │
+│  │                                                         │   │
+│  │  ┌─────────────────────────────────────────────────┐   │   │
+│  │  │  STT 提供者 (可切换)                            │   │   │
+│  │  │  ┌─────────┐  ┌─────────┐  ┌───────────────┐   │   │   │
+│  │  │  │  Vosk  │  │ OpenAI │  │ FasterWhisper │   │   │   │
+│  │  │  │ (离线)  │  │ Whisper│  │   (本地)      │   │   │   │
+│  │  │  └─────────┘  └─────────┘  └───────────────┘   │   │   │
+│  │  └─────────────────────────────────────────────────┘   │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
+                              ↓ 文字
+                         ┌─────────────┐
+                         │   飞书       │
+                         │  OpenClaw   │
+                         └─────────────┘
 ```
 
-## 核心功能
+## 当前状态
 
-### 1. 语音录制
-- 支持按住空格键录音
-- 自动结束或手动结束
+| 组件 | 状态 | 说明 |
+|------|------|------|
+| 录音模块 | ✅ 可用 | sounddevice 已安装 |
+| Vosk STT | ✅ 已安装 | 中文模型已下载 |
+| OpenAI Whisper | ⚠️ 需要Key | 需要 OpenAI API Key |
+| LLM 校正 | ⚠️ 待调试 | API 端点/权限问题 |
 
-### 2. 语音转写 (STT)
-- 使用 `faster-whisper` 本地转写
-- 支持中文、英文混合
-- 模型可选: base/small/medium/large
-
-### 3. 语义校正
-- LLM 校正同音错字
-- 还原专业术语
-- 补全不完整指令
-
-## 使用方式
-
-### 方式 1: 命令行
+## 安装
 
 ```bash
-# 进入项目目录
 cd voice-agent
-
-# 语音输入模式
-python -m scripts.cli listen
-
-# 直接校正文字
-python -m scripts.cli correct "把昆仑的生日存到记忆"
-
-# 测试模块
-python -m scripts.cli test
-```
-
-### 方式 2: OpenClaw Skill 集成
-
-```
-用户: [按住空格键说话]
-      ↓
-OpenClaw Skill 接收录音
-      ↓
-调用 WhisperTranscriber 转写
-      ↓
-调用 TranscriptCorrector 校正
-      ↓
-执行命令并回复
-```
-
-## Python SDK
-
-```python
-from voice_agent.scripts import (
-    AudioRecorder,
-    WhisperTranscriber, 
-    TranscriptCorrector
-)
-
-# 1. 录音
-recorder = AudioRecorder()
-audio, sr = recorder.record(duration=5)
-recorder.close()
-
-# 2. 转写
-transcriber = WhisperTranscriber(model_size="base")
-result = transcriber.transcribe(audio)
-text = result["text"]
-
-# 3. 校正
-corrector = TranscriptCorrector()
-corrected = corrector.correct(text)
-
-# 4. 执行
-print(f"最终命令: {corrected}")
-```
-
-## 安装依赖
-
-```bash
-# 核心依赖
-pip install faster-whisper sounddevice numpy
-
-# 可选：语音活动检测
-pip install webrtcvad
-
-# OpenAI SDK (用于 LLM 校正)
-pip install openai
+pip install sounddevice numpy vosk openai
+python -m scripts.cli status
 ```
 
 ## 配置
 
-通过环境变量配置：
+在 `voice-agent/.env` 文件中配置：
 
 ```bash
-# Whisper 模型
-export WHISPER_MODEL=medium
-export WHISPER_LANGUAGE=zh
+# STT 提供者
+VOICE_STT_PROVIDER=vosk
 
-# LLM API (用于校正)
-export OPENAI_API_KEY=your-api-key
-export OPENAI_BASE_URL=https://api.minimax.chat/v1
-export LLM_MODEL=MiniMax-Text-01
+# Vosk 模型
+VOICE_VOSK_MODEL=vosk-model-cn-kaldi-multicn-0.15
+VOICE_MODEL_DIR=models
+
+# LLM 校正 (MiniMax)
+OPENAI_API_KEY=your-api-key
+OPENAI_BASE_URL=https://api.minimax.chat/v1
+LLM_MODEL=MiniMax-Text-01
 ```
 
-## 待实现
+## 使用方法
 
-- [ ] 全局快捷键监听
-- [ ] 语音活动检测 (VAD)
-- [ ] 噪声抑制
-- [ ] 离线模式
-- [ ] 连续对话模式
+```bash
+# 查看状态
+python -m scripts.cli status
 
-## 项目结构
+# 列出音频设备
+python -m scripts.cli devices
+
+# 语音输入
+python -m scripts.cli listen --duration 5 --device 6
+
+# 校正文字
+python -m scripts.cli correct "把昆仑的生日存到记忆"
+```
+
+## 添加新的 STT 提供者
+
+```python
+from voice_agent.scripts import BaseTranscriber, STTProviderRegistry
+
+class MyTranscriber(BaseTranscriber):
+    name = "myprovider"
+    
+    def is_available(self):
+        return True
+    
+    def transcribe(self, audio, sr):
+        # 转写逻辑
+        pass
+    
+    @classmethod
+    def from_config(cls, config):
+        return cls()
+
+# 注册
+STTProviderRegistry.register("myprovider", MyTranscriber)
+
+# 使用
+transcriber = get_transcriber("myprovider")
+```
+
+## 文件结构
 
 ```
 voice-agent/
 ├── SKILL.md
-└── scripts/
-    ├── __init__.py
-    ├── config.py      # 配置管理
-    ├── recorder.py    # 音频录制
-    ├── transcriber.py # Whisper 转写
-    ├── corrector.py   # LLM 校正
-    └── cli.py         # 命令行入口
+├── .env                    # 配置（填入你的 API Key）
+├── models/                 # Vosk 中文模型
+│   └── vosk-model-cn-kaldi-multicn-0.15/
+├── scripts/
+│   ├── config.py           # 配置管理
+│   ├── recorder.py         # 音频录制
+│   ├── transcriber.py      # STT 转写（插件式）
+│   ├── corrector.py        # LLM 校正
+│   └── cli.py             # 命令行入口
+└── README.md
 ```
+
+## 下一步
+
+- [ ] 调试 LLM 校正 API
+- [ ] 添加全局快捷键
+- [ ] OpenClaw Skill 集成
+- [ ] 噪声抑制
