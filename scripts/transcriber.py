@@ -285,7 +285,7 @@ class FasterWhisperTranscriber(BaseTranscriber):
     name = "fasterwhisper"
     supports_realtime = False
     
-    def __init__(self, model_size: str = "tiny", device: str = "cpu"):
+    def __init__(self, model_size: str = "medium", device: str = "cpu"):
         self.model_size = model_size
         self.device = device
         self._model = None

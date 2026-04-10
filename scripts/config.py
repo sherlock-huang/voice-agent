@@ -51,7 +51,7 @@ class Config:
     WHISPER_MODEL = os.getenv("WHISPER_MODEL", "whisper-1")
     
     # Faster-Whisper 配置
-    FASTER_WHISPER_MODEL = os.getenv("FASTER_WHISPER_MODEL", "tiny")
+    FASTER_WHISPER_MODEL = os.getenv("FASTER_WHISPER_MODEL", "medium")
     FASTER_WHISPER_DEVICE = os.getenv("FASTER_WHISPER_DEVICE", "cpu")
     
     # ========== LLM 校正配置 (MiniMax token_plan) ==========

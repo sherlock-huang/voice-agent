@@ -15,7 +15,7 @@ description: |
 
 | 特性 | 说明 |
 |------|------|
-| **faster-whisper** | 本地 STT，支持 Tiny/Base/Small/Medium 模型 |
+| **faster-whisper** | 本地 STT，默认 **Medium 模型** |
 | **MiniMax LLM** | token_plan 校正 |
 | **自我进化** | 通过用户纠错学习术语，逐步提高准确率 |
 
@@ -31,7 +31,10 @@ pip install sounddevice numpy scipy openai av
 ```bash
 # STT 提供者: fasterwhisper / vosk
 VOICE_STT_PROVIDER=fasterwhisper
-FASTER_WHISPER_MODEL=tiny
+
+# Faster-Whisper 模型: tiny / base / small / medium / large
+# 推荐 medium，转写质量好
+FASTER_WHISPER_MODEL=medium
 
 # MiniMax LLM 校正
 MINIMAX_API_KEY=your-key
@@ -52,36 +55,19 @@ python -m scripts.cli correct "派森怎么定义函数"
 python -m scripts.cli stats
 ```
 
+## 模型对比测试
+
+| 模型 | 35秒语音转写 | 推荐度 |
+|------|-------------|--------|
+| **tiny** | "那你用Fasper Weasper 专戏我这个语音..." | ⭐⭐ |
+| **medium** | "我说的Faster Whisper是你刚才安装好的那一个语音转文字大模型..." | ⭐⭐⭐⭐⭐ |
+
 ## 自我进化学习系统
 
 ### 工作原理
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    用户纠错                             │
-│            "不是派森，是Python"                        │
-└─────────────────────────────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────┐
-│                   纠错学习器                            │
-│  - 记录 (原始, 校正) 配对                            │
-│  - 分析频率，发现模式                                 │
-│  - 自动提取潜在术语                                  │
-└─────────────────────────────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────┐
-│                    术语库                               │
-│  "派森" → "Python" (frequency: 5)                   │
-│  "Aginter" → "Agent" (manual)                       │
-└─────────────────────────────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────┐
-│                   转写增强                             │
-│  下次转写时自动应用术语替换                           │
-└─────────────────────────────────────────────────────────┘
+用户纠错 → 记录 → 术语库 → 下次自动替换
 ```
 
 ### Python API
@@ -89,7 +75,6 @@ python -m scripts.cli stats
 ```python
 from scripts.corrector import TranscriptCorrector
 
-# 初始化（默认启用学习）
 corrector = TranscriptCorrector()
 
 # 添加自定义术语
@@ -97,44 +82,18 @@ corrector.add_term("Aginter", "Agent", source="manual")
 
 # 获取学习统计
 stats = corrector.get_learning_stats()
-print(stats)
-# {'total_corrections': 10, 'total_terms': 5, 'suggestions': [...]}
 
-# 自动学习（从历史纠错中提取）
+# 自动学习
 corrector.auto_learn()
-
-# 重置学习数据
-corrector.reset_learning()
 ```
 
-### 数据存储
+## 数据存储
 
 学习数据保存在 `scripts/data/` 目录：
-
-```
-scripts/data/
-├── glossary.json      # 术语库
-├── corrections.json   # 纠错历史
-├── context.json       # 上下文
-└── stats.json         # 统计
-```
-
-### 术语来源
-
-| 来源 | 说明 | 优先级 |
-|------|------|--------|
-| manual | 用户手动添加 | 最高 |
-| correction | 从纠错中学习 | 中 |
-| auto | 自动分析 | 低 |
-
-## 测试结果
-
-| 输入 | 转写 | 校正 | 结果 |
-|------|------|------|------|
-| 派森 | Python | 自动 | ✅ |
-| Aginter | Agent | manual | ✅ |
-| Fasper Weasper | Fast Whisper | correction | ✅ |
-| 昆虫 | 昆仑 | 自动 | ✅ |
+- `glossary.json` - 术语库
+- `corrections.json` - 纠错历史
+- `context.json` - 上下文
+- `stats.json` - 统计
 
 ## 架构
 
@@ -150,26 +109,26 @@ scripts/data/
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────┐
-│              faster-whisper (STT)                      │
+│              faster-whisper MEDIUM (STT)                │
 └─────────────────────────────────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────┐
-│              LLM 校正 + 学习模块                        │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐ │
-│  │ MiniMax LLM │  │  术语库     │  │ 纠错学习   │ │
-│  └─────────────┘  └─────────────┘  └─────────────┘ │
+│              LLM 校正 + 学习模块                         │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  │
+│  │ MiniMax LLM │  │  术语库     │  │ 纠错学习    │  │
+│  └─────────────┘  └─────────────┘  └─────────────┘  │
 └─────────────────────────────────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────┐
-│                 增强后的文字                           │
+│                 增强后的文字                             │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ## 下一步
 
 - [x] 自我进化学习系统
+- [x] Medium 模型默认
 - [ ] 全局快捷键
 - [ ] OpenClaw Skill 集成
-- [ ] 噪声抑制
