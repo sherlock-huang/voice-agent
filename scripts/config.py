@@ -54,10 +54,13 @@ class Config:
     FASTER_WHISPER_MODEL = os.getenv("FASTER_WHISPER_MODEL", "medium")
     FASTER_WHISPER_DEVICE = os.getenv("FASTER_WHISPER_DEVICE", "cpu")
     
-    # ========== LLM 校正配置 ==========
-    LLM_API_KEY = os.getenv("OPENAI_API_KEY", "")
-    LLM_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.minimax.chat/v1")
-    LLM_MODEL = os.getenv("LLM_MODEL", "MiniMax-Text-01")
+    # ========== LLM 校正配置 (MiniMax token_plan) ==========
+    # MiniMax API
+    MINIMAX_API_KEY = os.getenv("MINIMAX_API_KEY", "")
+    LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.minimaxi.com/anthropic/v1")
+    LLM_MODEL = os.getenv("LLM_MODEL", "MiniMax-M2.7")
+    # OpenAI API (备用)
+    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
     
     # ========== 快捷键 ==========
     PUSH_TO_TALK_KEY = "space"

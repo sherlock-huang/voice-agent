@@ -2,6 +2,7 @@
 """
 Voice Agent - 语义校正模块
 使用 LLM 校正语音转写中的错误
+支持多种 LLM 提供者：MiniMax (token_plan) / OpenAI API
 """
 
 import os
@@ -11,28 +12,24 @@ from typing import Optional, Dict, Any
 from .config import get_config
 
 
-# 默认校正提示词
-DEFAULT_CORRECTION_PROMPT = """你是一个语音输入校正助手。用户通过语音输入了一段文字，可能存在转写错误。
+# 默认校正提示词（简化版，避免触发 thinking）
+DEFAULT_CORRECTION_PROMPT = """语音转写校正：直接输出校正后的文字。
 
-请进行以下校正：
-1. 修正明显的同音错字（如"昆仑"转写成了"昆虫"）
-2. 还原专业术语（代码、技术名词、人名等）
-3. 补全不完整的指令
-4. 保持原意不变
-5. 如果是代码相关的内容，确保代码语法正确
+规则：
+- 同音错字修正（如"派森"→"Python"）
+- 专业术语还原（如"open claw"→"OpenClaw"）
+- 不解释，只输出校正结果
 
-只输出校正后的文字，不要解释，不要加引号或其他标记。
+输入：{transcript}
 
-用户输入: {transcript}
-
-校正后:"""
+输出："""
 
 
 class TranscriptCorrector:
     """
     转写校正器
     
-    使用 LLM 校正语音转写中的错误
+    支持 MiniMax (token_plan) 和 OpenAI 兼容 API
     """
     
     def __init__(
@@ -51,30 +48,26 @@ class TranscriptCorrector:
         """
         config = get_config()
         
-        self.api_key = api_key or config.LLM_API_KEY or os.getenv("OPENAI_API_KEY")
-        self.base_url = base_url or config.LLM_BASE_URL
-        self.model = model or config.LLM_MODEL
+        # MiniMax token_plan 配置
+        self.api_key = api_key or config.MINIMAX_API_KEY or os.getenv("MINIMAX_API_KEY")
+        self.base_url = base_url or config.LLM_BASE_URL or "https://api.minimaxi.com/anthropic/v1"
+        self.model = model or config.LLM_MODEL or "MiniMax-M2.7"
         
         self._client = None
         
-        # 校正历史（用于上下文）
+        # 校正历史
         self._history: list = []
         self._max_history = 5
     
     def _get_client(self):
         """获取 API 客户端"""
         if self._client is None:
-            try:
-                from openai import OpenAI
-                self._client = OpenAI(
-                    api_key=self.api_key,
-                    base_url=self.base_url
-                )
-            except ImportError:
-                raise RuntimeError(
-                    "openai 库未安装。请运行：\n"
-                    "  pip install openai"
-                )
+            import requests
+            self._client = requests.Session()
+            self._client.headers.update({
+                'Authorization': f'Bearer {self.api_key}',
+                'Content-Type': 'application/json'
+            })
         
         return self._client
     
@@ -82,7 +75,8 @@ class TranscriptCorrector:
         self,
         transcript: str,
         prompt: str = None,
-        temperature: float = 0.3
+        temperature: float = 0.3,
+        max_tokens: int = 500
     ) -> str:
         """
         校正转写文字
@@ -91,6 +85,7 @@ class TranscriptCorrector:
             transcript: 原始转写文字
             prompt: 自定义校正提示词
             temperature: 温度参数
+            max_tokens: 最大 token 数
         
         Returns:
             校正后的文字
@@ -101,7 +96,7 @@ class TranscriptCorrector:
         # 构建消息
         system_prompt = prompt or DEFAULT_CORRECTION_PROMPT
         
-        # 构建上下文（如果有历史）
+        # 构建上下文
         context = ""
         if self._history:
             recent = self._history[-self._max_history:]
@@ -112,7 +107,6 @@ class TranscriptCorrector:
             if context:
                 system_prompt = context + "\n\n" + system_prompt
         
-        # 替换占位符
         full_prompt = system_prompt.replace("{transcript}", transcript)
         
         print(f"[校正] 原始: {transcript[:50]}...")
@@ -120,17 +114,59 @@ class TranscriptCorrector:
         try:
             client = self._get_client()
             
-            response = client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "你是一个语音输入校正助手，专门修正语音转写错误。"},
-                    {"role": "user", "content": full_prompt}
-                ],
-                temperature=temperature,
-                max_tokens=500
+            # MiniMax 使用 Anthropic 格式
+            # 添加 thinking 参数关闭 extended thinking
+            response = client.post(
+                f"{self.base_url}/messages",
+                json={
+                    "model": self.model,
+                    "messages": [
+                        {"role": "user", "content": full_prompt}
+                    ],
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
+                    "thinking": {
+                        "type": "thinking_disabled"
+                    }
+                },
+                timeout=30
             )
             
-            corrected = response.choices[0].message.content.strip()
+            if response.status_code != 200:
+                print(f"[校正] API 错误: {response.status_code} {response.text}")
+                # 尝试降级到简单校正
+                return SimpleCorrector.correct(transcript)
+            
+            data = response.json()
+            
+            # 处理 MiniMax/Anthropic 格式: content 可能是数组
+            content = data.get("content", "")
+            if isinstance(content, list):
+                # 找到 type="text" 的元素
+                text_block = next((c for c in content if c.get("type") == "text"), None)
+                corrected = text_block.get("text", "") if text_block else str(content)
+            elif isinstance(content, dict):
+                # MiniMax thinking 格式: {'thinking': '...', 'type': 'thinking'}
+                if content.get("type") == "thinking":
+                    # 这是 thinking 内容，需要找到真正的 text
+                    # MiniMax 返回格式可能是: [{'type': 'thinking', 'thinking': '...', 'signature': '...'}] 
+                    # 或者直接返回 thinking 字符串
+                    corrected = ""
+                else:
+                    corrected = str(content)
+            else:
+                corrected = content or ""
+            
+            # 如果 content 是 thinking 格式，尝试解析完整响应
+            if not corrected or corrected.startswith("{") or corrected.startswith("["):
+                # 检查是否有 thinking 类型的 content
+                if isinstance(content, list):
+                    for item in content:
+                        if item.get("type") == "text":
+                            corrected = item.get("text", "")
+                            break
+            
+            corrected = corrected.strip()
             
             # 更新历史
             self._history.append({
@@ -143,8 +179,8 @@ class TranscriptCorrector:
             return corrected
             
         except Exception as e:
-            print(f"[校正] 校正失败: {e}，返回原始文字")
-            return transcript
+            print(f"[校正] 异常: {e}")
+            return SimpleCorrector.correct(transcript)
     
     def correct_with_context(
         self,
@@ -157,15 +193,13 @@ class TranscriptCorrector:
         
         Args:
             transcript: 原始转写
-            context: 额外上下文（如项目信息、用户偏好等）
+            context: 额外上下文
             **kwargs: 其他参数
         
         Returns:
             校正后的文字
         """
-        # 在提示词中加入上下文
         enhanced_transcript = f"[背景信息]\n{context}\n\n[用户语音输入]\n{transcript}"
-        
         return self.correct(enhanced_transcript, **kwargs)
     
     def clear_history(self):
@@ -179,22 +213,78 @@ class TranscriptCorrector:
     ) -> list:
         """
         批量校正
-        
-        Args:
-            transcripts: 转写列表
-            **kwargs: 其他参数
-        
-        Returns:
-            校正后的列表
         """
         return [self.correct(t, **kwargs) for t in transcripts]
+
+
+class OpenAICompatCorrector:
+    """
+    OpenAI 兼容格式的校正器（备用）
+    """
+    
+    def __init__(
+        self,
+        api_key: str = None,
+        base_url: str = None,
+        model: str = None
+    ):
+        config = get_config()
+        
+        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
+        self.base_url = base_url or "https://api.minimax.chat/v1"
+        self.model = model or "MiniMax-Text-01"
+        
+        self._client = None
+    
+    def _get_client(self):
+        if self._client is None:
+            import requests
+            self._client = requests.Session()
+            self._client.headers.update({
+                'Authorization': f'Bearer {self.api_key}',
+                'Content-Type': 'application/json'
+            })
+        return self._client
+    
+    def correct(self, transcript: str, **kwargs) -> str:
+        if not transcript or not transcript.strip():
+            return transcript
+        
+        prompt = DEFAULT_CORRECTION_PROMPT.replace("{transcript}", transcript)
+        
+        try:
+            client = self._get_client()
+            
+            response = client.post(
+                f"{self.base_url}/chat/completions",
+                json={
+                    "model": self.model,
+                    "messages": [
+                        {"role": "user", "content": prompt}
+                    ],
+                    "temperature": kwargs.get("temperature", 0.3),
+                    "max_tokens": kwargs.get("max_tokens", 500)
+                },
+                timeout=30
+            )
+            
+            if response.status_code != 200:
+                print(f"[校正] API 错误: {response.status_code}")
+                return SimpleCorrector.correct(transcript)
+            
+            data = response.json()
+            corrected = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+            
+            return corrected.strip() if corrected else transcript
+            
+        except Exception as e:
+            print(f"[校正] 异常: {e}")
+            return SimpleCorrector.correct(transcript)
 
 
 class SimpleCorrector:
     """
     简单规则校正器（离线备用）
-    
-    不依赖 LLM API，使用规则进行基本校正
     """
     
     # 常见转写错误映射
@@ -213,36 +303,46 @@ class SimpleCorrector:
         "open claw": "OpenClaw",
         "开放爪": "OpenClaw",
         "openclaw": "OpenClaw",
-        # 更多可以根据需要添加
     }
     
     @classmethod
     def correct(cls, transcript: str) -> str:
         """
         简单规则校正
-        
-        Args:
-            transcript: 原始转写
-        
-        Returns:
-            校正后的文字
         """
         result = transcript
         
-        # 应用常见错误映射
         for wrong, correct in cls.COMMON_CORRECTIONS.items():
             if wrong in result:
                 result = result.replace(wrong, correct)
         
-        # 去除多余空格
         result = " ".join(result.split())
         
         return result
 
 
+def get_corrector(corrector_type: str = "auto") -> TranscriptCorrector:
+    """
+    获取校正器实例
+    
+    Args:
+        corrector_type: auto / minimax / openai
+    """
+    if corrector_type == "minimax":
+        return TranscriptCorrector()
+    
+    if corrector_type == "openai":
+        return OpenAICompatCorrector()
+    
+    # auto 模式：优先 MiniMax
+    return TranscriptCorrector()
+
+
 def test_corrector():
     """测试校正功能"""
+    print("=" * 50)
     print("测试 LLM 校正...")
+    print("=" * 50)
     
     corrector = TranscriptCorrector()
     
@@ -255,9 +355,8 @@ def test_corrector():
     
     for text in test_cases:
         corrected = corrector.correct(text)
-        print(f"  原始: {text}")
-        print(f"  校正: {corrected}")
-        print()
+        print(f"\n原始: {text}")
+        print(f"校正: {corrected}")
 
 
 if __name__ == "__main__":
