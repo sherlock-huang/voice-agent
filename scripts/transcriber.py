@@ -285,7 +285,7 @@ class FasterWhisperTranscriber(BaseTranscriber):
     name = "fasterwhisper"
     supports_realtime = False
     
-    def __init__(self, model_size: str = "medium", device: str = "cpu"):
+    def __init__(self, model_size: str = "tiny", device: str = "cpu"):
         self.model_size = model_size
         self.device = device
         self._model = None
@@ -311,6 +311,7 @@ class FasterWhisperTranscriber(BaseTranscriber):
             device=self.device,
             compute_type="int8" if self.device == "cpu" else "float16"
         )
+        print(f"[FasterWhisper] 模型已加载: {self.model_size}")
     
     def is_available(self) -> bool:
         """检查 faster-whisper 是否可用"""

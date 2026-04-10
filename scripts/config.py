@@ -41,7 +41,7 @@ class Config:
     
     # ========== STT 配置 ==========
     # STT 提供者: vosk / openai / fasterwhisper
-    STT_PROVIDER = os.getenv("VOICE_STT_PROVIDER", "vosk")
+    STT_PROVIDER = os.getenv("VOICE_STT_PROVIDER", "fasterwhisper")
     
     # Vosk 配置
     VOSK_MODEL_NAME = os.getenv("VOICE_VOSK_MODEL", "vosk-model-cn-kaldi-multicn-0.15")
@@ -51,7 +51,7 @@ class Config:
     WHISPER_MODEL = os.getenv("WHISPER_MODEL", "whisper-1")
     
     # Faster-Whisper 配置
-    FASTER_WHISPER_MODEL = os.getenv("FASTER_WHISPER_MODEL", "medium")
+    FASTER_WHISPER_MODEL = os.getenv("FASTER_WHISPER_MODEL", "tiny")
     FASTER_WHISPER_DEVICE = os.getenv("FASTER_WHISPER_DEVICE", "cpu")
     
     # ========== LLM 校正配置 (MiniMax token_plan) ==========
