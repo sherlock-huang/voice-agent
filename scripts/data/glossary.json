@@ -1,0 +1,37 @@
+{
+  "Aginter": {
+    "term": "Aginter",
+    "correct": "Agent",
+    "source": "manual",
+    "frequency": 1,
+    "last_used": 1775835982.982977
+  },
+  "派森": {
+    "term": "派森",
+    "correct": "Python",
+    "source": "manual",
+    "frequency": 6,
+    "last_used": 1775835972.365748
+  },
+  "Fasper Weasper": {
+    "term": "Fasper Weasper",
+    "correct": "Fast Whisper",
+    "source": "correction",
+    "frequency": 2,
+    "last_used": 1775835972.377782
+  },
+  "Fasper": {
+    "term": "Fasper",
+    "correct": "Fast",
+    "source": "correction",
+    "frequency": 1,
+    "last_used": 1775835982.993053
+  },
+  "昆虫": {
+    "term": "昆虫",
+    "correct": "昆仑",
+    "source": "correction",
+    "frequency": 1,
+    "last_used": 1775835983.04157
+  }
+}

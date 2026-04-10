@@ -3,6 +3,11 @@
 Voice Agent - 语义校正模块
 使用 LLM 校正语音转写中的错误
 支持多种 LLM 提供者：MiniMax (token_plan) / OpenAI API
+
+集成学习模块，支持自我进化：
+- 术语库
+- 纠错学习
+- 上下文增强
 """
 
 import os
@@ -10,6 +15,13 @@ import json
 from typing import Optional, Dict, Any
 
 from .config import get_config
+
+# 尝试导入学习模块
+try:
+    from .learning import GlossaryManager, CorrectionLearner, ContextEnhancer
+    LEARNING_AVAILABLE = True
+except ImportError:
+    LEARNING_AVAILABLE = False
 
 
 # 默认校正提示词（简化版，避免触发 thinking）
@@ -36,7 +48,8 @@ class TranscriptCorrector:
         self,
         api_key: str = None,
         base_url: str = None,
-        model: str = None
+        model: str = None,
+        enable_learning: bool = True
     ):
         """
         初始化校正器
@@ -45,6 +58,7 @@ class TranscriptCorrector:
             api_key: API 密钥
             base_url: API 地址
             model: 模型名称
+            enable_learning: 是否启用学习功能
         """
         config = get_config()
         
@@ -58,6 +72,24 @@ class TranscriptCorrector:
         # 校正历史
         self._history: list = []
         self._max_history = 5
+        
+        # 学习模块
+        self._enable_learning = enable_learning and LEARNING_AVAILABLE
+        if self._enable_learning:
+            from .learning.models import LearningData
+            from .learning.glossary import GlossaryManager
+            from .learning.corrector_learner import CorrectionLearner
+            from .learning.context_enhancer import ContextEnhancer
+            
+            self._data = LearningData()
+            self._glossary = GlossaryManager(self._data)
+            self._learner = CorrectionLearner(self._data, self._glossary)
+            self._context = ContextEnhancer(self._data)
+            print("[校正] 学习模块已启用")
+        else:
+            self._glossary = None
+            self._learner = None
+            self._context = None
     
     def _get_client(self):
         """获取 API 客户端"""
@@ -176,6 +208,10 @@ class TranscriptCorrector:
             
             print(f"[校正] 校正后: {corrected[:50]}...")
             
+            # 学习：记录纠错
+            if LEARNING_AVAILABLE and hasattr(self, '_learner'):
+                self._learner.record_correction(transcript, corrected)
+            
             return corrected
             
         except Exception as e:
@@ -205,6 +241,52 @@ class TranscriptCorrector:
     def clear_history(self):
         """清除校正历史"""
         self._history = []
+    
+    # ========== 学习功能 ==========
+    
+    def add_term(self, original: str, correct: str, source: str = "manual"):
+        """
+        添加术语到术语库
+        
+        Args:
+            original: 错误拼写
+            correct: 正确拼写
+            source: 来源
+        """
+        if self._glossary:
+            self._glossary.add_term(original, correct, source=source)
+    
+    def get_terms(self) -> list:
+        """获取所有术语"""
+        if self._glossary:
+            return self._glossary.get_all_terms()
+        return []
+    
+    def get_learning_stats(self) -> dict:
+        """获取学习统计"""
+        if not self._learner:
+            return {}
+        
+        return {
+            "total_corrections": len(self._learner._corrections),
+            "total_terms": len(self._glossary._glossary) if self._glossary else 0,
+            "suggestions": self._learner.suggest_terms_from_history(),
+        }
+    
+    def auto_learn(self) -> dict:
+        """
+        自动学习：从历史纠错中提取术语
+        """
+        if self._learner:
+            return self._learner.auto_learn()
+        return {"suggested": 0, "added": 0, "skipped": 0}
+    
+    def reset_learning(self):
+        """重置学习数据"""
+        if self._glossary:
+            self._glossary.clear_all()
+        if self._learner:
+            self._learner.clear_history()
     
     def batch_correct(
         self,
@@ -305,13 +387,40 @@ class SimpleCorrector:
         "openclaw": "OpenClaw",
     }
     
+    _glossary_cache = None
+    
+    @classmethod
+    def _get_glossary(cls) -> dict:
+        """获取用户术语库"""
+        if cls._glossary_cache is None:
+            if LEARNING_AVAILABLE:
+                try:
+                    from .learning.models import LearningData
+                    from .learning.glossary import GlossaryManager
+                    data = LearningData()
+                    glossary = GlossaryManager(data)
+                    cls._glossary_cache = glossary._glossary
+                except:
+                    cls._glossary_cache = {}
+            else:
+                cls._glossary_cache = {}
+        return cls._glossary_cache
+    
     @classmethod
     def correct(cls, transcript: str) -> str:
         """
-        简单规则校正
+        简单规则校正（优先使用用户术语库）
         """
         result = transcript
         
+        # 1. 先应用用户术语库
+        glossary = cls._get_glossary()
+        for original, entry in glossary.items():
+            correct = entry.get("correct", original)
+            if original in result:
+                result = result.replace(original, correct)
+        
+        # 2. 再应用内置规则
         for wrong, correct in cls.COMMON_CORRECTIONS.items():
             if wrong in result:
                 result = result.replace(wrong, correct)
